@@ -79,6 +79,8 @@ defmodule PaseoRelay.RouteAdmissionTest do
         {"invalid_auth", route, [bearer, bearer]},
         {"route_denied", "rt-1" <> binary_part(route, 4, 51), [bearer]},
         {"route_denied", String.upcase(route) |> String.replace("RT-", "rt-"), [bearer]},
+        {"route_denied", "RT-" <> binary_part(route, 3, 52), [bearer]},
+        {"route_denied", "Rt-" <> binary_part(route, 3, 52), []},
         {"route_denied", "rt-short", []},
         {"route_denied", "rt-", [bearer]}
       ]

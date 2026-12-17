@@ -14,7 +14,7 @@ defmodule PaseoRelay.Admission do
   The daemon that holds the secret proves it with
   `Authorization: Bearer preimage.v1.<base64url(secret)>`, so only that daemon
   can publish on the route. The relay stores nothing to check this. Every other
-  string that starts with `rt-` is reserved and denied; it never falls through
+  string that starts with `rt-`, in any case, is reserved and denied; it never falls through
   to a legacy route. Legacy routes and clients are admitted as before.
 
   `admit/2` returns the admission policy of the connection. A later credential
@@ -42,15 +42,20 @@ defmodule PaseoRelay.Admission do
   @spec admit(Connection.t(), String.t() | nil) :: result()
   def admit(%Connection{role: :client}, _authorization), do: {:ok, %{tier: :client}}
 
-  def admit(%Connection{role: :server, server_id: "rt-" <> _ = route_id}, authorization) do
-    if preimage_route?(route_id) do
-      verify_preimage(route_id, authorization)
-    else
-      {:rejected, :route_denied}
+  def admit(%Connection{role: :server, server_id: route_id}, authorization) do
+    cond do
+      not reserved_prefix?(route_id) -> {:ok, %{tier: :legacy}}
+      preimage_route?(route_id) -> verify_preimage(route_id, authorization)
+      true -> {:rejected, :route_denied}
     end
   end
 
-  def admit(%Connection{role: :server}, _authorization), do: {:ok, %{tier: :legacy}}
+  # The prefix is reserved in any case, so `RT-...` cannot become a legacy route
+  # that another implementation would treat as a preimage route.
+  defp reserved_prefix?(<<prefix::binary-size(3), _rest::binary>>),
+    do: String.downcase(prefix, :ascii) == "rt-"
+
+  defp reserved_prefix?(_route_id), do: false
 
   # \A and \z: `$` would also match before a trailing newline.
   defp preimage_route?(route_id), do: Regex.match?(~r/\Art-[a-z2-7]{52}\z/, route_id)

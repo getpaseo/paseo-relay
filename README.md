@@ -38,7 +38,7 @@ changes nothing and cannot displace the live daemon. It answers `403` with
 | --- | --- |
 | `missing_auth` | The route is a valid `rt-` route and the request has no `Authorization` header. |
 | `invalid_auth` | The header is not exactly one `Bearer preimage.v1.<secret>` token, the secret is not the canonical unpadded encoding of 32 bytes, or it does not derive the route. |
-| `route_denied` | The route starts with `rt-` but is not 52 lowercase base32 characters. The prefix is reserved: such a route never falls through to a legacy route. |
+| `route_denied` | The route starts with `rt-`, in any case, but is not `rt-` and 52 lowercase base32 characters. The prefix is reserved: such a route never falls through to a legacy route. |
 
 Rejections count in `paseo_relay_server_auth_rejections_total{reason}`, never
 in `paseo_relay_connection_rejections_total`. The relay does not log the header.

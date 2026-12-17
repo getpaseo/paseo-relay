@@ -124,6 +124,11 @@ defmodule PaseoRelay.AdmissionTest do
         "rt-short",
         # uppercase body
         String.upcase(@vector_route) |> String.replace_prefix("RT-", "rt-"),
+        # the prefix is reserved in any case
+        String.replace_prefix(@vector_route, "rt-", "RT-"),
+        String.replace_prefix(@vector_route, "rt-", "Rt-"),
+        String.replace_prefix(@vector_route, "rt-", "rT-"),
+        "RT-short",
         # one character too many and too few
         @vector_route <> "a",
         String.slice(@vector_route, 0..-2//1),

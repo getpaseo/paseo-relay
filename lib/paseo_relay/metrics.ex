@@ -76,8 +76,9 @@ defmodule PaseoRelay.Metrics do
                                version <- @handshake_versions,
                                type <- @handshake_types,
                                do: {:handshake, outcome, version, type}
+  @server_auth_rejection_reasons PaseoRelay.Admission.reasons()
   @server_auth_rejection_counter_names Enum.map(
-                                         PaseoRelay.Admission.reasons(),
+                                         @server_auth_rejection_reasons,
                                          &{:server_auth_rejection, &1}
                                        )
   @counter_names (@metrics |> Enum.map(&elem(&1, 0)) |> Kernel.--(@computed_names)) ++
@@ -146,10 +147,8 @@ defmodule PaseoRelay.Metrics do
     put_max_frame(byte_count)
   end
 
-  def observe_server_auth_rejection(reason) do
-    if {:server_auth_rejection, reason} in @server_auth_rejection_counter_names do
-      inc({:server_auth_rejection, reason})
-    end
+  def observe_server_auth_rejection(reason) when reason in @server_auth_rejection_reasons do
+    inc({:server_auth_rejection, reason})
   end
 
   def observe_handshake(outcome, version, type)
