@@ -3,6 +3,7 @@ defmodule PaseoRelay.Socket do
 
   @behaviour :cowboy_websocket
 
+  alias PaseoRelay.Admission
   alias PaseoRelay.Capacity
   alias PaseoRelay.Delivery
   alias PaseoRelay.Delivery.Deadline
@@ -19,6 +20,9 @@ defmodule PaseoRelay.Socket do
 
     with true <- :cowboy_websocket.is_upgrade_request(request),
          {:ok, connection} <- connection(request),
+         # Before everything that touches state: a rejected upgrade must not
+         # record an arrival, displace an owner or take capacity.
+         {:ok, _policy} <- admit(connection, request),
          # Before routing: a daemon that reaches its home node after a client
          # claimed the session elsewhere still records this node as its home.
          :ok <- record_daemon_arrival(connection, request, config),
@@ -42,6 +46,10 @@ defmodule PaseoRelay.Socket do
       {:reroute, _target} = decision ->
         PaseoRelay.Metrics.inc(:reroute_responses)
         reply(request, 409, reroute_headers(decision, config.reroute_header), "")
+
+      {:rejected, reason} ->
+        PaseoRelay.Metrics.observe_server_auth_rejection(reason)
+        reply(request, 403, %{"x-paseo-relay-error" => Atom.to_string(reason)}, "")
 
       {:unavailable, reason} ->
         reply(request, 503, %{}, Atom.to_string(reason))
@@ -373,6 +381,10 @@ defmodule PaseoRelay.Socket do
       end)
 
     PaseoRelay.Connection.from_query(query)
+  end
+
+  defp admit(connection, request) do
+    Admission.admit(connection, :cowboy_req.header("authorization", request, nil))
   end
 
   defp record_daemon_arrival(connection, request, config) do

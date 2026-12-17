@@ -10,6 +10,11 @@ defmodule PaseoRelay.Listener do
 
   alias PaseoRelay.Config
 
+  # Cowboy limits every header value to 4096 bytes. A credential that carries a
+  # signed grant is several KiB, so the limit of `Authorization` alone is
+  # explicit: large enough for that, still bounded.
+  @max_authorization_header_value_length 8_192
+
   # The socket options that a setting can change on an open socket. `recbuf` is
   # also one, but only when the setting is a number of bytes.
   @live_socket_options [:buffer, :recbuf, :send_timeout]
@@ -204,6 +209,7 @@ defmodule PaseoRelay.Listener do
     %{
       env: %{dispatch: dispatch},
       idle_timeout: Keyword.get(options, :http_idle_timeout_ms, config.().http_idle_timeout_ms),
+      max_authorization_header_value_length: @max_authorization_header_value_length,
       protocols: [:http]
     }
   end

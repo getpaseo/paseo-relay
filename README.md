@@ -13,6 +13,39 @@ deliberate compatibility difference from the Durable Object relay, which does
 not impose this relay-side route-key limit. Oversized identifiers receive `400`
 before they can create ownership or session state.
 
+## Publisher admission
+
+A route identifier `rt-<52 lowercase base32 characters>` is derived from a
+32-byte secret, so the daemon that holds the secret can prove it owns the
+route and the relay stores nothing to check it:
+
+```text
+routeId = "rt-" + base32lower_nopad(sha256("paseo-relay-route/1" + secret))
+Authorization: Bearer preimage.v1.<base64url_nopad(secret)>
+```
+
+For the secret of 32 zero bytes the header is
+`Bearer preimage.v1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA` and the route
+is `rt-2nrmx77olntinarpfhkhs7win5pheswrd3tjcup6foc3uqkiz4dq`.
+
+`role=server` upgrades, both the control socket and `v=2` data sockets, must
+present that header on an `rt-` route. The relay checks it before it records a
+daemon arrival, resolves ownership or takes capacity, so a rejected upgrade
+changes nothing and cannot displace the live daemon. It answers `403` with
+`x-paseo-relay-error`:
+
+| Value | Cause |
+| --- | --- |
+| `missing_auth` | The route is a valid `rt-` route and the request has no `Authorization` header. |
+| `invalid_auth` | The header is not exactly one `Bearer preimage.v1.<secret>` token, the secret is not the canonical unpadded encoding of 32 bytes, or it does not derive the route. |
+| `route_denied` | The route starts with `rt-` but is not 52 lowercase base32 characters. The prefix is reserved: such a route never falls through to a legacy route. |
+
+Rejections count in `paseo_relay_server_auth_rejections_total{reason}`, never
+in `paseo_relay_connection_rejections_total`. The relay does not log the header.
+Clients need no credential, and every other route, such as `srv_*`, is admitted
+as before. `Authorization` values may be up to 8192 bytes; every other header
+keeps Cowboy's 4096-byte limit.
+
 ## Development
 
 The Elixir and Erlang versions are managed with [asdf](https://asdf-vm.com/):
@@ -121,7 +154,7 @@ or while the application WebSocket ceiling is full. Temporary ingress-byte occup
 /metrics` is Prometheus text and exposes readiness, draining, active WebSockets,
 active sessions, reroutes, connection rejections, delivery pressure and latency,
 frame sizes, slow-consumer closes, ingress reservations, the memory guard,
-misplaced sessions, healed sessions, home promotions, and BEAM memory for the
+misplaced sessions, healed sessions, home promotions, publisher admission rejections, and BEAM memory for the
 local node. If Capacity is unavailable, its eight gauge families, including the
 memory guard gauges, are omitted rather than reported as zero.
 
