@@ -339,10 +339,12 @@ environment setting.
 Build a production release with `MIX_ENV=prod asdf exec mix release`, or build
 the generic container with `docker build -t paseo-relay .`.
 
-CI publishes `ghcr.io/getpaseo/paseo-relay` after successful verification on
-`main`, tags, and same-repository pull requests. Main also updates
-`latest`; pull requests publish only `sha-<commit>` candidate tags. Pin consumers
-to the `sha256` digest reported in the publish job summary:
+CI publishes `ghcr.io/getpaseo/paseo-relay` for `linux/amd64` and
+`linux/arm64` after successful verification on `main`, tags, and
+same-repository pull requests. Each platform builds on a native runner, and one
+multi-platform index carries the tags. Main also updates `latest`; pull requests
+publish only `sha-<commit>` candidate tags. Pin consumers to the index `sha256`
+digest reported in the manifest job summary:
 
 ```sh
 docker pull ghcr.io/getpaseo/paseo-relay@sha256:<64-hex-digest>
