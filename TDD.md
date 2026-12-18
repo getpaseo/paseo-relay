@@ -877,3 +877,24 @@
 - Green: the listener calls the open sockets only when `buffer`, `recbuf` or
   `send_timeout` changed. The socket keeps 12345 after the ceiling change and
   reads 40000 after a change of `transport_send_timeout_ms`.
+
+
+## Publisher admission on `rt-*` routes
+
+- Red: `PaseoRelay.Admission` did not exist, and a real `role=server` upgrade
+  on a valid `rt-*` route, or on a malformed one, answered `101` with no
+  credential. The frozen vector was checked outside Elixir first.
+- Green: `Admission.admit/2` decides before `record_daemon_arrival`,
+  `Ownership.resolve` and `Capacity.admit_connection`, never raises, and returns
+  the admission policy (`:anonymous`, `:legacy`, `:client`). Rejections answer
+  `403` with `x-paseo-relay-error` and count in
+  `paseo_relay_server_auth_rejections_total{reason}`.
+- Evidence through real listeners: a live `rt-*` daemon keeps its Owner, its
+  one active WebSocket and its ping reply while an unauthenticated publisher is
+  refused; rejected upgrades write no `:paseo_relay_homes` entry (a later
+  direct arrival is the barrier), leave `connection_rejections_total` alone and
+  produce no log output.
+- Cowboy 2.21 enforces its header limit only while a line is still arriving,
+  and has a separate `max_authorization_header_value_length`. A 6 KiB
+  `Authorization` header sent slowly is accepted, 9 KiB gets `431`, and another
+  header still gets `431` at 5 KiB. The test fails without the option.

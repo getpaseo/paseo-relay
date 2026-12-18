@@ -76,8 +76,14 @@ defmodule PaseoRelay.Metrics do
                                version <- @handshake_versions,
                                type <- @handshake_types,
                                do: {:handshake, outcome, version, type}
+  @server_auth_rejection_reasons PaseoRelay.Admission.reasons()
+  @server_auth_rejection_counter_names Enum.map(
+                                         @server_auth_rejection_reasons,
+                                         &{:server_auth_rejection, &1}
+                                       )
   @counter_names (@metrics |> Enum.map(&elem(&1, 0)) |> Kernel.--(@computed_names)) ++
                    @handshake_counter_names ++
+                   @server_auth_rejection_counter_names ++
                    [
                      :delivery_wait_microseconds,
                      :delivery_wait_count,
@@ -141,6 +147,10 @@ defmodule PaseoRelay.Metrics do
     put_max_frame(byte_count)
   end
 
+  def observe_server_auth_rejection(reason) when reason in @server_auth_rejection_reasons do
+    inc({:server_auth_rejection, reason})
+  end
+
   def observe_handshake(outcome, version, type)
       when outcome in @handshake_outcomes and version in @handshake_versions and
              type in @handshake_types do
@@ -157,6 +167,7 @@ defmodule PaseoRelay.Metrics do
     [
       render_metrics(snapshot(capacity)),
       render_handshake_metrics(),
+      render_server_auth_rejections(),
       render_delivery_histogram(),
       render_frame_histogram()
     ]
@@ -248,6 +259,21 @@ defmodule PaseoRelay.Metrics do
          "#{name}_sum #{value(:delivery_wait_microseconds) / 1_000_000}",
          "#{name}_count #{value(:delivery_wait_count)}"
        ])
+    |> Enum.join("\n")
+  end
+
+  defp render_server_auth_rejections do
+    name = "paseo_relay_server_auth_rejections_total"
+
+    series =
+      for reason <- PaseoRelay.Admission.reasons() do
+        ~s(#{name}{reason="#{reason}"} #{value({:server_auth_rejection, reason})})
+      end
+
+    ([
+       "# HELP #{name} Publisher upgrades rejected by route admission, by reason.",
+       "# TYPE #{name} counter"
+     ] ++ series)
     |> Enum.join("\n")
   end
 
